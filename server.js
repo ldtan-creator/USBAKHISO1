@@ -805,7 +805,20 @@ const server = http.createServer(async (req, res) => {
       const discount = Number(data.discount) || 0;
       const shipping = Number(data.shipping) || 0;
       const total = hasVaultItems ? Math.max(0, subtotal - discount + shipping) : (Number(data.total) || Math.max(0, subtotal - discount + shipping));
-
+      const qtyByProduct = new Map();
+      for (const it of items) {
+        const qty = Math.max(1, Number(it.qty) || 1);
+        qtyByProduct.set(it.id, (qtyByProduct.get(it.id) || 0) + qty);
+      }
+      for (const [prodId, needQty] of qtyByProduct.entries()) {
+        const inv = db.prepare('SELECT name, stock, stock_known FROM inventory WHERE id = ?').get(prodId);
+        if (inv && inv.stock_known === 1 && Number(inv.stock) < needQty) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: `Sản phẩm "${inv.name}" hiện chỉ còn ${inv.stock} sản phẩm trong kho.`
+          });
+        }
+      }
       const stmt = db.prepare(`
         INSERT INTO orders (
           code, customer_name, customer_phone, customer_email, customer_address, customer_note,
