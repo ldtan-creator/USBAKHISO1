@@ -792,22 +792,21 @@ const server = http.createServer(async (req, res) => {
           if (vRow.status !== 'locked' || Number(vRow.expires_at) <= Date.now()) {
             return sendJson(res, 400, { ok: false, error: `Ưu đãi Két sắt 24h cho "${it.name || it.id}" đã hết hiệu lực hoặc đã được sử dụng/mở khóa.` });
           }
-                    it.price = Number(vRow.locked_price ?? vRow.product_price);
+                              it.price = Number(vRow.locked_price ?? vRow.product_price);
           it.vaultCode = vRow.vault_code;
           it.discountPercent = Number(vRow.discount_percent ?? 5);
           vaultCodesToConvert.push(vRow.vault_code);
         } else {
-          // Đối chiếu giá mới nhất từ bảng inventory cho sản phẩm thường & mua kèm
           const invRow = db.prepare('SELECT price FROM inventory WHERE id = ?').get(it.id);
           if (invRow && Number(invRow.price) > 0) {
-            const basePrice = Number(invRow.price);
-            const variantDelta = Math.max(0, Number(it.variantDelta) || 0);
+            const latestBase = Number(invRow.price);
+            const delta = Math.max(0, Number(it.variantDelta) || 0);
             if (it.isComboAddon && Number(it.discountPercent) > 0) {
               const disc = Math.min(80, Math.max(0, Number(it.discountPercent)));
-              const bundleMult = it.hasBundleExtra5 ? 0.95 : 1;
-              it.price = Math.round((basePrice * (1 - disc / 100) * bundleMult) / 1000) * 1000;
+              const mult = it.hasBundleExtra5 ? 0.95 : 1;
+              it.price = Math.round(((latestBase + delta) * (1 - disc / 100) * mult) / 1000) * 1000;
             } else {
-              it.price = basePrice + variantDelta;
+              it.price = latestBase + delta;
             }
           }
         }
@@ -819,6 +818,7 @@ const server = http.createServer(async (req, res) => {
       const discount = Number(data.discount) || 0;
       const shipping = Number(data.shipping) || 0;
       const total = Math.max(0, subtotal - discount + shipping);
+
 
       const qtyByProduct = new Map();
       for (const it of items) {
