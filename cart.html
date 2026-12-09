@@ -139,32 +139,52 @@ window.PAGE_INIT = function () {
     if (u.phone) document.getElementById('cPhone').value = u.phone;
   }
 
-  const paySelect = document.getElementById('cPay');
+    const paySelect = document.getElementById('cPay');
   const bankBox = document.getElementById('bankTransferInfo');
 
   function updateBankBox() {
-    const cart = USBAK_CART.getCart();
-    const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
     if (paySelect.value === 'bank') {
       bankBox.style.display = 'block';
-      const qrUrl = `https://img.vietqr.io/image/VCB-10388668899-compact2.png?amount=${total}&addInfo=${encodeURIComponent('THANH TOAN DON HANG USBAKHISO1')}&accountName=${encodeURIComponent('CONG TY TNHH CONG NGHE USBAKHISO1')}`;
-      document.getElementById('vietQrImg').src = qrUrl;
+      document.getElementById('vietQrWrap').innerHTML = `
+        <div style="font-size:12px;color:#1e3a8a;font-weight:600;padding:6px;">
+          Mã QR chuyển khoản kèm nội dung <b>USBAK [Mã đơn]</b> sẽ hiển thị ngay sau khi bạn bấm <b>Xác nhận Đặt hàng</b>.
+        </div>
+      `;
     } else {
       bankBox.style.display = 'none';
     }
   }
   paySelect.addEventListener('change', updateBankBox);
 
+  window.convertExpiredVaultToNormal = function (idx) {
+    const cart = USBAK_CART.getCart();
+    const item = cart[idx];
+    if (!item) return;
+    const prod = (window.PRODUCTS || []).find(p => p.id === item.id);
+    const latestBase = prod ? Number(prod.price) : item.price;
+    const delta = Number(item.variantDelta) || 0;
+    item.price = latestBase + delta;
+    item.isVault = false;
+    item.vaultCode = '';
+    item.cartKey = `${item.id}__${item.variant || ''}__STD`;
+    USBAK_CART.saveCart(cart);
+    renderCart();
+    showToast('Đã chuyển sản phẩm sang giá bán hiện hành!', 'success');
+  };
+
   function renderCart() {
     const cart = USBAK_CART.getCart();
     const listEl = document.getElementById('cartList');
+    const submitBtn = document.querySelector('#checkoutForm button[type="submit"]');
     if (!cart.length) {
       listEl.innerHTML = '<p style="color:#64748b;">Giỏ hàng đang trống. <a href="products.html" style="text-decoration:underline;color:#0284c7;font-weight:600;">Tiếp tục mua sắm ngay</a></p>';
       document.getElementById('cartTotal').textContent = '0 ₫';
+      if (submitBtn) submitBtn.disabled = false;
       updateBankBox();
       return;
     }
     let total = 0;
+    let hasExpiredVault = false;
     const activeVaults = window.USBAK_VAULT ? USBAK_VAULT.getVault() : [];
     listEl.innerHTML = cart.map((item, idx) => {
       total += item.price * item.qty;
@@ -172,10 +192,13 @@ window.PAGE_INIT = function () {
       const vaultStillActive = !isVaultItem || activeVaults.some(v =>
         (item.vaultCode && v.vaultCode === item.vaultCode) || (!item.vaultCode && v.id === item.id)
       );
+      if (isVaultItem && !vaultStillActive) hasExpiredVault = true;
+
       const vaultTag = isVaultItem
         ? (vaultStillActive
           ? `<span style="display:inline-block;margin-left:6px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;">🔐 Giá Két sắt 24h</span>`
-          : `<span style="display:inline-block;margin-left:6px;background:#fee2e2;color:#b91c1c;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;">⚠️ Két đã hết hạn / mở khóa</span>`)
+          : `<span style="display:inline-block;margin-left:6px;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;">⚠️ Két đã hết hạn</span>
+             <button type="button" onclick="convertExpiredVaultToNormal(${idx})" style="margin-left:6px;background:#111;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;">Mua giá thường</button>`)
         : '';
       return `
         <div class="cart-row">
@@ -193,6 +216,11 @@ window.PAGE_INIT = function () {
       `;
     }).join('');
     document.getElementById('cartTotal').textContent = USBAK_CART.fmt(total);
+    if (submitBtn) {
+      submitBtn.disabled = hasExpiredVault;
+      submitBtn.style.opacity = hasExpiredVault ? '0.5' : '1';
+      submitBtn.textContent = hasExpiredVault ? 'Vui lòng xử lý sản phẩm Két sắt hết hạn' : 'Xác nhận Đặt hàng';
+    }
     updateBankBox();
   }
 
@@ -235,6 +263,7 @@ window.PAGE_INIT = function () {
     });
     const data = await res.json();
     if (data.ok) {
+      const finalOrderTotal = Number(data.total ?? subtotal);
       saveOrderCodeLocally(code, email);
       USBAK_CART.saveCart([]);
       if (window.USBAK_VAULT && USBAK_VAULT.syncVaultFromServer) {
@@ -244,14 +273,16 @@ window.PAGE_INIT = function () {
 
       const banner = document.getElementById('orderSuccessBanner');
       banner.style.display = 'block';
+      const exactQrUrl = `https://img.vietqr.io/image/VCB-10388668899-compact2.png?amount=${finalOrderTotal}&addInfo=${encodeURIComponent('USBAK ' + code)}&accountName=${encodeURIComponent('CONG TY TNHH CONG NGHE USBAKHISO1')}`;
       const bankNotice = payment === 'bank' ? `
-        <div style="margin-top:14px;background:#fff;border:1px solid #93c5fd;border-radius:12px;padding:14px;">
-          <div style="font-weight:700;color:#1e3a8a;margin-bottom:6px;">Vui lòng hoàn tất chuyển khoản với thông tin sau:</div>
-          <div style="font-size:13px;line-height:1.7;">
+        <div style="margin-top:14px;background:#fff;border:1px solid #93c5fd;border-radius:12px;padding:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+          <img src="${exactQrUrl}" alt="VietQR ${code}" style="width:140px;height:140px;object-fit:contain;border:1px solid #dbeafe;border-radius:10px;padding:6px;">
+          <div style="font-size:13px;line-height:1.75;flex:1;">
+            <div style="font-weight:700;color:#1e3a8a;margin-bottom:4px;">Quét mã VietQR hoặc chuyển khoản theo thông tin sau:</div>
             • Ngân hàng: <b>Vietcombank (CN TP.HCM)</b><br>
             • Tên người nhận: <b>CONG TY TNHH CONG NGHE USBAKHISO1</b><br>
             • Số tài khoản: <b style="color:#1d4ed8;font-family:monospace;">10388668899</b> <button type="button" class="copy-btn" onclick="copyText('10388668899', 'Đã sao chép STK!')">Sao chép STK</button><br>
-            • Số tiền: <b style="color:#dc2626;">${USBAK_CART.fmt(subtotal)}</b><br>
+            • Số tiền: <b style="color:#dc2626;">${USBAK_CART.fmt(finalOrderTotal)}</b><br>
             • Nội dung chuyển khoản: <b style="color:#111;font-family:monospace;">USBAK ${code}</b> <button type="button" class="copy-btn" onclick="copyText('USBAK ${code}', 'Đã sao chép nội dung CK!')">Sao chép nội dung</button>
           </div>
         </div>
@@ -270,9 +301,14 @@ window.PAGE_INIT = function () {
       banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
       loadAllMyOrders();
     } else {
+      if (window.USBAK_CART && USBAK_CART.syncCatalogAndCartFromServer) {
+        await USBAK_CART.syncCatalogAndCartFromServer();
+        renderCart();
+      }
       showToast(data.error || 'Lỗi đặt hàng', 'error');
     }
   });
+
 
   function renderOrderCards(orders) {
     const box = document.getElementById('myOrders');
