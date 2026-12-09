@@ -270,7 +270,7 @@
     modal.id = 'variantModal';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px;';
     modal.innerHTML = `
-      <div style="background:#fff;border-radius:22px;width:100%;max-width:860px;padding:26px;box-shadow:0 24px 60px rgba(0,0,0,.28);position:relative;max-height:92vh;overflow-y:auto;">
+            <div style="background:#fff;border-radius:22px;width:100%;max-width:960px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.28);position:relative;max-height:92vh;overflow-y:auto;">
         <button type="button" onclick="document.getElementById('variantModal').remove()" style="position:absolute;right:18px;top:16px;border:none;background:#f1f5f9;width:32px;height:32px;border-radius:50%;font-size:20px;cursor:pointer;">&times;</button>
         <div style="display:flex;gap:16px;align-items:center;margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid #f1f5f9;">
           <img src="${prod.img || fb}" onerror="this.src='${fb}'" style="width:84px;height:84px;object-fit:contain;padding:6px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;">
@@ -1402,13 +1402,18 @@
     };
   }
 
-  function renderCrossSellWidget(containerId, showAllModal) {
+    function renderCrossSellWidget(containerId, showAllModal) {
     const wrap = document.getElementById(containerId);
     if (!wrap || !activeComboState) return;
     const { mainProd, mainInfo, items } = activeComboState;
     const pricing = computeComboPricing();
     const visibleItems = showAllModal ? items : items.slice(0, 3);
     const fbMain = fallbackSvg(mainProd);
+
+    // Tính động đúng số cột theo số phụ kiện hiển thị (tránh rớt dòng thẻ thứ 4)
+    const desktopCols = showAllModal
+      ? 'repeat(2, minmax(0, 1fr))'
+      : 'minmax(0, 1fr)' + visibleItems.map(() => ' auto minmax(0, 1fr)').join('');
 
     const renderCard = (it, realIdx) => {
       const p = it.product;
@@ -1420,33 +1425,33 @@
 
       return `
         <div class="fbt-card ${it.outOfStock ? 'is-oos' : ''} ${it.selected ? 'is-checked' : ''}"
-          style="position:relative;border:1.5px solid ${it.selected ? '#0284c7' : '#e2e8f0'};background:${it.outOfStock ? '#f8fafc' : (it.selected ? '#f0f9ff' : '#fff')};opacity:${it.outOfStock ? '0.55' : '1'};border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:.2s;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <label style="display:inline-flex;align-items:center;gap:6px;cursor:${it.outOfStock ? 'not-allowed' : 'pointer'};font-size:11px;font-weight:700;color:#0369a1;">
+          style="min-width:0;position:relative;border:1.5px solid ${it.selected ? '#0284c7' : '#e2e8f0'};background:${it.outOfStock ? '#f8fafc' : (it.selected ? '#f0f9ff' : '#fff')};opacity:${it.outOfStock ? '0.55' : '1'};border-radius:14px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;transition:.2s;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:${it.outOfStock ? 'not-allowed' : 'pointer'};font-size:11px;font-weight:700;color:#0369a1;white-space:nowrap;">
               <input type="checkbox" ${it.selected ? 'checked' : ''} ${it.outOfStock ? 'disabled' : ''}
                 onchange="window.toggleFbtItem(${realIdx}, this.checked)"
-                style="width:16px;height:16px;accent-color:#0284c7;cursor:pointer;">
+                style="width:15px;height:15px;accent-color:#0284c7;cursor:pointer;margin:0;">
               <span>${it.relationLabel}</span>
             </label>
-            <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:${it.outOfStock ? '#fee2e2;color:#b91c1c' : '#dcfce7;color:#15803d'};">
+            <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;background:${it.outOfStock ? '#fee2e2;color:#b91c1c' : '#dcfce7;color:#15803d'};">
               ${it.outOfStock ? 'Hết hàng' : it.badgeText}
             </span>
           </div>
 
-          <div style="display:flex;gap:10px;align-items:center;">
-            <img src="${p.img || fb}" onerror="this.src='${fb}'" style="width:54px;height:54px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid #e2e8f0;padding:4px;flex:none;">
+          <div style="display:flex;gap:8px;align-items:center;min-width:0;">
+            <img src="${p.img || fb}" onerror="this.src='${fb}'" style="width:46px;height:46px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid #e2e8f0;padding:3px;flex:none;">
             <div style="min-width:0;flex:1;">
-              <div title="${p.name}" style="font-size:12.5px;font-weight:600;color:#0f172a;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${p.name}</div>
-              <div style="margin-top:4px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
-                <span style="font-size:13.5px;font-weight:800;color:#dc2626;">${fmt(dealPrice)}</span>
-                <span style="font-size:11px;color:#94a3b8;text-decoration:line-through;">${fmt(origPrice)}</span>
+              <div title="${p.name}" style="font-size:12px;font-weight:600;color:#0f172a;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${p.name}</div>
+              <div style="margin-top:4px;display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:800;color:#dc2626;white-space:nowrap;">${fmt(dealPrice)}</span>
+                <span style="font-size:10.5px;color:#94a3b8;text-decoration:line-through;white-space:nowrap;">${fmt(origPrice)}</span>
               </div>
             </div>
           </div>
 
           ${hasVariants && !it.outOfStock ? `
             <select onchange="window.changeFbtVariant(${realIdx}, this.value)"
-              style="width:100%;padding:5px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:11.5px;background:#fff;color:#334155;">
+              style="width:100%;padding:5px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:11px;background:#fff;color:#334155;">
               ${vInfo.v.colors.map((c, cIdx) => `<option value="${cIdx}" ${cIdx === it.variantIdx ? 'selected' : ''}>Màu: ${c.name}</option>`).join('')}
             </select>
           ` : ''}
@@ -1461,36 +1466,36 @@
 
     wrap.innerHTML = `
       <style>
-        .fbt-formula { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 10px; align-items: stretch; }
-        .fbt-plus { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: #64748b; }
-        @media (max-width: 760px) {
+        .fbt-formula { display: grid; grid-template-columns: ${desktopCols}; gap: 8px; align-items: stretch; }
+        .fbt-plus { display: ${showAllModal ? 'none' : 'flex'}; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; color: #64748b; }
+        @media (max-width: 820px) {
           .fbt-formula { grid-template-columns: 1fr; }
           .fbt-plus { display: none; }
           .fbt-sticky-summary { position: sticky; bottom: 0; z-index: 20; box-shadow: 0 -6px 20px rgba(0,0,0,.08); }
         }
       </style>
-      <div style="margin-top:20px;padding-top:18px;border-top:1.5px dashed #e2e8f0;">
+      <div style="margin-top:18px;padding-top:16px;border-top:1.5px dashed #e2e8f0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
           <div>
             <div style="font-size:15px;font-weight:800;color:#0f172a;">⚡ Thường được mua cùng nhau (Combo chuẩn tương thích)</div>
             <div style="font-size:12px;color:#64748b;">Chọn từ 2 phụ kiện trở lên để <b>giảm thêm 5%</b> trên tổng nhóm phụ kiện.</div>
           </div>
-          ${items.length > 3 && !showAllModal ? `<button type="button" onclick="window.openAllAccessoriesModal()" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#0f172a;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;">Xem thêm phụ kiện (${items.length}) →</button>` : ''}
+          ${items.length > 3 && !showAllModal ? `<button type="button" onclick="window.openAllAccessoriesModal()" style="background:#f1f5f9;border:1px solid #cbd5e1;color:#0f172a;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Xem thêm phụ kiện (${items.length}) →</button>` : ''}
         </div>
 
         <div class="fbt-formula">
-          <!-- Sản phẩm chính (Mặc định khóa chọn) -->
-          <div style="border:1.5px solid #111;background:#f8fafc;border-radius:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:11px;font-weight:700;color:#111;">✓ Sản phẩm chính</span>
-              <span style="font-size:10px;background:#111;color:#fff;padding:2px 7px;border-radius:999px;">Đang chọn</span>
+          <!-- Sản phẩm chính -->
+          <div style="min-width:0;border:1.5px solid #111;background:#f8fafc;border-radius:14px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
+              <span style="font-size:11px;font-weight:700;color:#111;white-space:nowrap;">✓ Sản phẩm chính</span>
+              <span style="font-size:10px;background:#111;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Đang chọn</span>
             </div>
-            <div style="display:flex;gap:10px;align-items:center;">
-              <img src="${mainProd.img || fbMain}" onerror="this.src='${fbMain}'" style="width:54px;height:54px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid #e2e8f0;padding:4px;flex:none;">
-              <div style="min-width:0;">
-                <div style="font-size:12.5px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${mainProd.name}</div>
-                <div style="font-size:11px;color:#0284c7;font-weight:600;margin-top:2px;">${mainInfo.variantText}</div>
-                <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-top:2px;">${fmt(pricing.mainPrice)}</div>
+            <div style="display:flex;gap:8px;align-items:center;min-width:0;">
+              <img src="${mainProd.img || fbMain}" onerror="this.src='${fbMain}'" style="width:46px;height:46px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid #e2e8f0;padding:3px;flex:none;">
+              <div style="min-width:0;flex:1;">
+                <div title="${mainProd.name}" style="font-size:12px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${mainProd.name}</div>
+                <div style="font-size:10.5px;color:#0284c7;font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${mainInfo.variantText}</div>
+                <div style="font-size:13px;font-weight:800;color:#0f172a;margin-top:2px;white-space:nowrap;">${fmt(pricing.mainPrice)}</div>
               </div>
             </div>
           </div>
@@ -1505,11 +1510,11 @@
         <div class="fbt-sticky-summary" style="margin-top:14px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:16px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
           <div style="font-size:13px;line-height:1.6;">
             ${hasAddonsSelected ? `
-              <div>Tổng giá gốc: <span style="text-decoration:line-through;color:#64748b;">${fmt(pricing.originalTotal)}</span></div>
-              <div>Tổng tiết kiệm được: <b style="color:#15803d;background:#dcfce7;padding:2px 8px;border-radius:999px;">-${fmt(pricing.totalSaved)}</b> ${pricing.extraBundleDiscount > 0 ? '<small style="color:#15803d;">(Đã gồm -5% Bundle)</small>' : ''}</div>
+              <div>Tổng giá gốc: <span style="text-decoration:line-through;color:#64748b;white-space:nowrap;">${fmt(pricing.originalTotal)}</span></div>
+              <div>Tổng tiết kiệm được: <b style="color:#15803d;background:#dcfce7;padding:2px 8px;border-radius:999px;white-space:nowrap;">-${fmt(pricing.totalSaved)}</b> ${pricing.extraBundleDiscount > 0 ? '<small style="color:#15803d;">(Đã gồm -5% Bundle)</small>' : ''}</div>
             ` : '<div style="color:#64748b;">Chưa chọn phụ kiện mua kèm (tick chọn ở trên để nhận ưu đãi).</div>'}
             <div style="font-size:15px;font-weight:800;color:#0f172a;margin-top:2px;">
-              Thành tiền ${hasAddonsSelected ? 'combo' : ''}: <span style="font-size:18px;color:#0284c7;">${fmt(pricing.finalTotal)}</span>
+              Thành tiền ${hasAddonsSelected ? 'combo' : ''}: <span style="font-size:18px;color:#0284c7;white-space:nowrap;">${fmt(pricing.finalTotal)}</span>
             </div>
           </div>
 
