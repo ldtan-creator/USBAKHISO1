@@ -314,7 +314,8 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <button type="button" onclick="addToCart('${prod.id}');document.getElementById('variantModal').remove();" style="padding:12px;border-radius:999px;background:#111;color:#fff;border:none;font-weight:600;font-size:13.5px;cursor:pointer;">+ Thêm phiên bản vào giỏ</button>
           <button type="button" onclick="toggleVault24h('${prod.id}').then(function(ok){if(ok||!(window.USBAK_AUTH&&window.USBAK_AUTH.getToken())){var m=document.getElementById('variantModal');if(m)m.remove();}});" style="padding:12px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-weight:600;font-size:13.5px;cursor:pointer;">${getVault().some(x => x.id === prod.id) ? '🔒 Đã khóa Két sắt 24h' : ((getVaultMeta().usedProductIds || []).includes(prod.id) ? '✓ Đã dùng Két sắt' : '🔐 Khóa giá Két sắt 24h')}</button>
-          <div id="fbtWidgetMount"></div>
+          <div id="fbtWidgetMount" style="grid-column: 1 / -1;"></div>
+
         </div>
       </div>
     `;
@@ -332,22 +333,29 @@
     updateBadges();
   }
 
-  window.addToCart = function (id, customPrice, customVariant, extraOpts) {
-    const prod = (window.PRODUCTS || []).find(p => p.id === id);
+    window.addToCart = function (id, customPrice, customVariant, extraOpts) {
+    const prod = (window.PRODUCTS || []).find(p => p.id === id)
+      || (typeof DIGITAL_CATALOG !== 'undefined' ? DIGITAL_CATALOG.find(p => p.id === id) : null);
     if (!prod) return;
     const info = resolveVariantDetails(prod);
     const variantLabel = customVariant || info.variantText;
+    const variantDelta = (info.colorObj?.delta || 0) + (info.storageObj?.delta || 0);
     const finalPrice = typeof customPrice === 'number' ? customPrice : info.finalPrice;
     const isVault = Boolean(extraOpts && extraOpts.isVault);
     const vaultCode = (extraOpts && extraOpts.vaultCode) ? String(extraOpts.vaultCode) : '';
+    const isComboAddon = Boolean(extraOpts && extraOpts.isComboAddon);
+    const discountPercent = Number(extraOpts && extraOpts.discountPercent) || 0;
+    const hasBundleExtra5 = Boolean(extraOpts && extraOpts.hasBundleExtra5);
+
     const cartKey = isVault && vaultCode
       ? `${prod.id}__VAULT__${vaultCode}`
-      : `${prod.id}__${variantLabel}__${finalPrice}`;
+      : `${prod.id}__${variantLabel}__${isComboAddon ? 'COMBO' : 'STD'}`;
 
     const cart = getCart();
     const found = cart.find(i => (i.cartKey || `${i.id}__${i.variant || ''}__${i.price}`) === cartKey);
     if (found) {
       found.qty += 1;
+      found.price = finalPrice;
     } else {
       cart.push({
         cartKey,
@@ -355,16 +363,80 @@
         name: `${prod.name} (${variantLabel})`,
         baseName: prod.name,
         variant: variantLabel,
+        variantDelta,
         price: finalPrice,
         img: prod.img,
         qty: 1,
         isVault,
-        vaultCode
+        vaultCode,
+        isComboAddon,
+        discountPercent,
+        hasBundleExtra5
       });
     }
     saveCart(cart);
     showToast(`Đã thêm "${prod.name}" [${variantLabel}] vào giỏ!`, 'success');
   };
+
+  async function syncCatalogAndCartFromServer() {
+    try {
+      const res = await fetch('/api/inventory');
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.items)) return false;
+
+      const invMap = new Map(data.items.map(item => [item.id, item]));
+      const oldCatalogBasePrices = new Map();
+
+      if (Array.isArray(window.PRODUCTS)) {
+        window.PRODUCTS.forEach(p => {
+          oldCatalogBasePrices.set(p.id, Number(p.price) || 0);
+          const inv = invMap.get(p.id);
+          if (inv && Number(inv.price) > 0) {
+            p.price = Number(inv.price);
+            p.stock = Number(inv.stock);
+          }
+        });
+      }
+
+      const cart = getCart();
+      if (!cart.length) return false;
+
+      let priceChanged = false;
+      cart.forEach(item => {
+        // Giữ nguyên giá đã khóa của sản phẩm thuộc Két sắt 24h
+        if (item.isVault || item.vaultCode) return;
+
+        const inv = invMap.get(item.id);
+        if (!inv || Number(inv.price) <= 0) return;
+
+        const latestBase = Number(inv.price);
+        const fallbackOldBase = oldCatalogBasePrices.get(item.id) || latestBase;
+        const delta = item.variantDelta !== undefined
+          ? Number(item.variantDelta)
+          : Math.max(0, Number(item.price) - fallbackOldBase);
+
+        let latestPrice = latestBase + delta;
+        if (item.isComboAddon && Number(item.discountPercent) > 0) {
+          const mult = item.hasBundleExtra5 ? 0.95 : 1;
+          latestPrice = Math.round(((latestBase + delta) * (1 - Number(item.discountPercent) / 100) * mult) / 1000) * 1000;
+        }
+
+        if (Number(item.price) !== latestPrice) {
+          item.price = latestPrice;
+          item.variantDelta = delta;
+          priceChanged = true;
+        }
+      });
+
+      if (priceChanged) {
+        saveCart(cart);
+        showToast('Giá sản phẩm trong giỏ đã được cập nhật theo bảng giá mới nhất.');
+      }
+      return priceChanged;
+    } catch (e) {
+      return false;
+    }
+  }
 
   // ================= SO SÁNH SẢN PHẨM (CHỈ SO SÁNH CÙNG LOẠI) =================
   const COMPARE_CAT_NAMES = {
@@ -1206,11 +1278,24 @@
     const byId = new Map(catalog.map(p => [p.id, p]));
     let serverData = { pinned: [], collaborative: [], stockMap: {} };
 
-    try {
-      const res = await fetch('/api/cross-sell/' + encodeURIComponent(mainProd.id));
+        try {
+      const res = await fetch('/api/recommendations/' + encodeURIComponent(mainProd.id));
       const json = await res.json();
-      if (json.ok) serverData = json;
+      if (json.ok && Array.isArray(json.recommendations)) {
+        json.recommendations.forEach(r => {
+          serverData.stockMap[r.id] = { stock: Number(r.stock ?? 25) };
+          const mapped = {
+            addon_product_id: r.id,
+            relation_type: r.relationType || 'enhancement',
+            discount_percent: r.discountPercent || 12,
+            badge_text: r.badge
+          };
+          if (r.source === 'pinned') serverData.pinned.push(mapped);
+          else serverData.collaborative.push(mapped);
+        });
+      }
     } catch (e) {}
+
 
     const results = [];
     const usedIds = new Set([mainProd.id]);
@@ -1480,16 +1565,20 @@
     // 1. Thêm sản phẩm chính
     window.addToCart(mainProd.id, mainInfo.finalPrice, mainInfo.variantText);
 
-    // 2. Thêm các phụ kiện đang được tick với giá ưu đãi combo
-    pricing.selectedAddons.forEach((it, index) => {
-      // Nếu có bundle discount 5%, phân bổ nốt vào món cuối để tổng khớp tuyệt đối
-      let finalAddonPrice = it.dealPrice;
-      if (pricing.extraBundleDiscount > 0) {
-        finalAddonPrice = Math.round((it.dealPrice * 0.95) / 1000) * 1000;
-      }
-      const badgeNote = `Mua kèm ${mainProd.name.split('(')[0].trim()} (-${it.discountPercent}%${pricing.extraBundleDiscount > 0 ? ' +5% Bundle' : ''})`;
-      window.addToCart(it.product.id, finalAddonPrice, `${it.variantLabel} • ${badgeNote}`);
+        // 2. Thêm các phụ kiện đang được tick với giá ưu đãi combo
+    pricing.selectedAddons.forEach((it) => {
+      const hasExtra5 = pricing.extraBundleDiscount > 0;
+      const finalAddonPrice = hasExtra5
+        ? Math.round((it.dealPrice * 0.95) / 1000) * 1000
+        : it.dealPrice;
+      const badgeNote = `Mua kèm ${mainProd.name.split('(')[0].trim()} (-${it.discountPercent}%${hasExtra5 ? ' +5% Bundle' : ''})`;
+      window.addToCart(it.product.id, finalAddonPrice, `${it.variantLabel} • ${badgeNote}`, {
+        isComboAddon: true,
+        discountPercent: it.discountPercent,
+        hasBundleExtra5: hasExtra5
+      });
     });
+
 
     const vm = document.getElementById('variantModal');
     if (vm) vm.remove();
@@ -1513,6 +1602,7 @@
     if (window.USBAK_AUTH && window.USBAK_AUTH.getToken()) {
       await window.USBAK_AUTH.syncSession();
     }
+    await syncCatalogAndCartFromServer();
     await syncSafeBoxConfig();
     await syncVaultFromServer();
     renderHeader();
