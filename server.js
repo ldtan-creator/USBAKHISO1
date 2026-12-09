@@ -5,7 +5,12 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = process.env.PORT || 3000;
-const DB_PATH = path.join(__dirname, 'database.sqlite');
+const VOLUME_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH;
+const DB_PATH = process.env.DB_PATH
+  || (VOLUME_DIR ? path.join(VOLUME_DIR, 'database.sqlite') : path.join(__dirname, 'database.sqlite'));
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+
 
 // ================= KHỞI TẠO CƠ SỞ DỮ LIỆU SQLITE =================
 const db = new DatabaseSync(DB_PATH);
